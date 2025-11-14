@@ -1,0 +1,117 @@
+# Caddyfile for Laravel Octane
+# This configuration will be replaced by FrankenPHP in production
+
+{
+    # Global options
+    auto_https off  # Disable for local development
+    admin off       # Disable admin API for security
+}
+
+# Local development
+:80 {
+    # Set server name
+    log {
+        output stdout
+        format console
+        level INFO
+    }
+
+    # Health check endpoint
+    handle /health {
+        respond "OK" 200
+    }
+
+    # Reverse proxy to Octane
+    reverse_proxy app:8000 {
+        # Load balancing (for production with multiple instances)
+        lb_policy least_conn
+
+        # Health checks
+        health_uri /api/health
+        health_interval 10s
+        health_timeout 5s
+
+        # Headers
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Real-IP {remote_host}
+
+        # Timeouts
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 30s
+            read_timeout 60s
+        }
+    }
+
+    # Security headers
+    header {
+        # Remove server information
+        -Server
+
+        # Security headers
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        X-XSS-Protection "1; mode=block"
+        Referrer-Policy "strict-origin-when-cross-origin"
+
+        # Cache control for static assets
+        Cache-Control "public, max-age=31536000" {
+            path /build/*
+        }
+    }
+
+    # Gzip compression
+    encode gzip zstd
+
+    # Error handling
+    handle_errors {
+        respond "{err.status_code} {err.status_text}"
+    }
+}
+
+# Production configuration (commented out for local dev)
+# {$DOMAIN:localhost} {
+#     log {
+#         output file /var/log/caddy/access.log
+#         format json
+#     }
+#
+#     # Automatic HTTPS with Let's Encrypt
+#     tls {
+#         protocols tls1.2 tls1.3
+#     }
+#
+#     # Same reverse_proxy configuration as above
+#     reverse_proxy app:8000 {
+#         lb_policy least_conn
+#         health_uri /api/health
+#         health_interval 10s
+#         health_timeout 5s
+#
+#         header_up X-Forwarded-For {remote_host}
+#         header_up X-Forwarded-Proto {scheme}
+#         header_up X-Real-IP {remote_host}
+#     }
+#
+#     # Enhanced security headers for production
+#     header {
+#         -Server
+#         Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+#         X-Content-Type-Options "nosniff"
+#         X-Frame-Options "SAMEORIGIN"
+#         X-XSS-Protection "1; mode=block"
+#         Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline';"
+#         Referrer-Policy "strict-origin-when-cross-origin"
+#         Permissions-Policy "geolocation=(), microphone=(), camera=()"
+#     }
+#
+#     encode gzip zstd
+# }
+
+# FUTURE: FrankenPHP Migration
+# When migrating to FrankenPHP, this Caddyfile will be replaced with:
+# 1. FrankenPHP's built-in Caddy server configuration
+# 2. PHP will be handled directly by FrankenPHP (no separate Octane container)
+# 3. Configuration will be simpler and more performant
+# 4. See: https://frankenphp.dev/docs/

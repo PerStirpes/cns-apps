@@ -1,0 +1,152 @@
+version: '3.8'
+
+services:
+  # Laravel Octane Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder  # Use builder stage for development (includes dev tools)
+    container_name: cns-apps-octane
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/var/www/html
+      - ./storage:/var/www/html/storage
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_CONNECTION=pgsql
+      - DB_HOST=host.docker.internal
+      - DB_PORT=5432
+      - DB_DATABASE=cns_apps
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+      - MONGODB_HOST=host.docker.internal
+      - MONGODB_PORT=27017
+      - MONGODB_DATABASE=cns_apps
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - CACHE_DRIVER=redis
+      - QUEUE_CONNECTION=redis
+      - SESSION_DRIVER=redis
+    networks:
+      - cns-network
+    depends_on:
+      - redis
+    command: ["php", "artisan", "octane:start", "--host=0.0.0.0", "--port=8000", "--watch"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Caddy Web Server (Reverse Proxy)
+  caddy:
+    image: caddy:2-alpine
+    container_name: cns-apps-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"  # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - cns-network
+    depends_on:
+      - app
+
+  # Redis (Cache, Queue, Session)
+  redis:
+    image: redis:7-alpine
+    container_name: cns-apps-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - cns-network
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # Queue Worker
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    container_name: cns-apps-queue
+    volumes:
+      - .:/var/www/html
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_CONNECTION=pgsql
+      - DB_HOST=host.docker.internal
+      - DB_PORT=5432
+      - DB_DATABASE=cns_apps
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+      - MONGODB_HOST=host.docker.internal
+      - MONGODB_PORT=27017
+      - MONGODB_DATABASE=cns_apps
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - QUEUE_CONNECTION=redis
+    networks:
+      - cns-network
+    depends_on:
+      - redis
+    command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=60"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Scheduler (Cron)
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    container_name: cns-apps-scheduler
+    volumes:
+      - .:/var/www/html
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_CONNECTION=pgsql
+      - DB_HOST=host.docker.internal
+      - DB_PORT=5432
+      - DB_DATABASE=cns_apps
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+      - MONGODB_HOST=host.docker.internal
+      - MONGODB_PORT=27017
+      - MONGODB_DATABASE=cns_apps
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    networks:
+      - cns-network
+    depends_on:
+      - redis
+    command: >
+      sh -c "while true; do
+        php artisan schedule:run --verbose --no-interaction &
+        sleep 60
+      done"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+networks:
+  cns-network:
+    driver: bridge
+
+volumes:
+  redis_data:
+    driver: local
+  caddy_data:
+    driver: local
+  caddy_config:
+    driver: local
