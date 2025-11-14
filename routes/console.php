@@ -19,3 +19,15 @@ Schedule::command('app:collect-data')
     ->onFailure(function () {
         logger()->error('Scheduled job failed');
     });
+
+// Schedule Data Toolbox jobs to run every 5 minutes
+Schedule::command('toolbox:run-scheduled')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->runInBackground()
+    ->onSuccess(function () {
+        logger()->info('Data Toolbox scheduled jobs check completed');
+    })
+    ->onFailure(function () {
+        logger()->error('Data Toolbox scheduled jobs check failed');
+    });

@@ -155,3 +155,142 @@ Route::post('/queue/test', function (Request $request) {
         'payload' => $message,
     ]);
 });
+
+/*
+|--------------------------------------------------------------------------
+| Data Toolbox API Routes
+|--------------------------------------------------------------------------
+*/
+
+// List all Data Toolbox jobs
+Route::get('/toolbox/jobs', function (Request $request) {
+    $perPage = $request->input('per_page', 15);
+    $jobs = \App\Models\DataToolboxJob::with('latestSnapshot')
+        ->paginate($perPage);
+
+    return response()->json($jobs);
+});
+
+// Get single Data Toolbox job with latest snapshot
+Route::get('/toolbox/jobs/{id}', function ($id) {
+    $job = \App\Models\DataToolboxJob::with(['latestSnapshot', 'snapshots' => function ($query) {
+        $query->orderBy('executed_at', 'desc')->limit(10);
+    }])->findOrFail($id);
+
+    return response()->json($job);
+});
+
+// Execute a Data Toolbox job (dispatch to queue)
+Route::post('/toolbox/jobs/{id}/execute', function ($id) {
+    $job = \App\Models\DataToolboxJob::findOrFail($id);
+
+    if (!$job->is_active) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Job is not active',
+        ], 400);
+    }
+
+    \App\Jobs\ExecuteDataToolboxJob::dispatch($job->id);
+
+    return response()->json([
+        'status' => 'success',
+        'message' => "Job '{$job->name}' has been dispatched to the queue",
+        'job_id' => $job->id,
+    ]);
+});
+
+// Get snapshot history for a job
+Route::get('/toolbox/jobs/{id}/snapshots', function ($id, Request $request) {
+    $perPage = $request->input('per_page', 20);
+    $job = \App\Models\DataToolboxJob::findOrFail($id);
+
+    $snapshots = $job->snapshots()
+        ->orderBy('executed_at', 'desc')
+        ->paginate($perPage);
+
+    return response()->json($snapshots);
+});
+
+// Get latest snapshot for a job (cached)
+Route::get('/toolbox/jobs/{id}/snapshot/latest', function ($id) {
+    $job = \App\Models\DataToolboxJob::findOrFail($id);
+
+    $service = app(\App\Services\DataToolboxService::class);
+    $cached = $service->getCachedLatestSnapshot($job->id);
+
+    if ($cached) {
+        return response()->json([
+            'status' => 'success',
+            'cached' => true,
+            'snapshot' => $cached,
+        ]);
+    }
+
+    // If not cached, get from database
+    $snapshot = $job->latestSnapshot;
+
+    if (!$snapshot) {
+        return response()->json([
+            'status' => 'success',
+            'snapshot' => null,
+            'message' => 'No snapshots available yet',
+        ], 404);
+    }
+
+    return response()->json([
+        'status' => 'success',
+        'cached' => false,
+        'snapshot' => $snapshot,
+    ]);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Network Inventory API Routes
+|--------------------------------------------------------------------------
+*/
+
+// List network devices
+Route::get('/inventory/devices', function (Request $request) {
+    $query = \App\Models\NetworkDevice::query();
+
+    // Apply filters
+    if ($request->has('manufacturer')) {
+        $query->where('manufacturer', $request->manufacturer);
+    }
+    if ($request->has('device_type')) {
+        $query->where('device_type', $request->device_type);
+    }
+    if ($request->has('status')) {
+        $query->where('status', $request->status);
+    }
+    if ($request->has('location')) {
+        $query->where('location', 'like', '%' . $request->location . '%');
+    }
+
+    $perPage = $request->input('per_page', 50);
+    $devices = $query->paginate($perPage);
+
+    return response()->json($devices);
+});
+
+// Get inventory statistics
+Route::get('/inventory/stats', function () {
+    $stats = [
+        'total_devices' => \App\Models\NetworkDevice::count(),
+        'by_manufacturer' => \App\Models\NetworkDevice::select('manufacturer', DB::raw('count(*) as count'))
+            ->groupBy('manufacturer')
+            ->get(),
+        'by_device_type' => \App\Models\NetworkDevice::select('device_type', DB::raw('count(*) as count'))
+            ->groupBy('device_type')
+            ->get(),
+        'by_status' => \App\Models\NetworkDevice::select('status', DB::raw('count(*) as count'))
+            ->groupBy('status')
+            ->get(),
+        'active_devices' => \App\Models\NetworkDevice::where('status', 'active')->count(),
+    ];
+
+    // Cache for 5 minutes
+    return response()->json($stats)->header('Cache-Control', 'public, max-age=300');
+});
