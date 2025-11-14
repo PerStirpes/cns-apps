@@ -20,6 +20,8 @@ RUN apk add --no-cache \
     linux-headers \
     openssl-dev \
     pcre-dev \
+    brotli-dev \
+    icu-dev \
     && docker-php-ext-install \
     pdo \
     pdo_pgsql \
@@ -28,7 +30,8 @@ RUN apk add --no-cache \
     mbstring \
     pcntl \
     bcmath \
-    sockets
+    sockets \
+    intl
 
 # Install Swoole
 RUN pecl install swoole \
@@ -61,7 +64,9 @@ FROM php:8.3-cli-alpine
 RUN apk add --no-cache \
     postgresql-libs \
     libzip \
-    oniguruma
+    oniguruma \
+    brotli-libs \
+    icu-libs
 
 # Copy PHP extensions from builder
 COPY --from=builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/

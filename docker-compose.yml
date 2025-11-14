@@ -16,6 +16,7 @@ services:
     environment:
       - APP_ENV=local
       - APP_DEBUG=true
+      - OCTANE_SERVER=swoole
       - DB_CONNECTION=pgsql
       - DB_HOST=host.docker.internal
       - DB_PORT=5432
@@ -34,7 +35,7 @@ services:
       - cns-network
     depends_on:
       - redis
-    command: ["php", "artisan", "octane:start", "--host=0.0.0.0", "--port=8000", "--watch"]
+    command: ["php", "artisan", "octane:start", "--server=swoole", "--host=0.0.0.0", "--port=8000"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
