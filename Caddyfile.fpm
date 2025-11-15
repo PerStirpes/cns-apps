@@ -1,0 +1,22 @@
+:80 {
+    root * /var/www/html/public
+
+    # Enable PHP-FPM
+    php_fastcgi app-fpm:9000
+
+    # Enable file server for static assets
+    file_server
+
+    # Logging
+    log {
+        output stdout
+        level INFO
+    }
+
+    # Security headers
+    header {
+        X-Frame-Options "SAMEORIGIN"
+        X-Content-Type-Options "nosniff"
+        X-XSS-Protection "1; mode=block"
+    }
+}

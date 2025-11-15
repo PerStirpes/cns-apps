@@ -38,6 +38,12 @@ services:
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_RESOURCE_ATTRIBUTES=deployment.environment=local,service.namespace=cns
+      # EDOT PHP Advanced Settings
+      - ELASTIC_OTEL_LOG_LEVEL=debug
+      - ELASTIC_OTEL_LOG_LEVEL_STDERR=debug
+      - ELASTIC_OTEL_DEBUG_PHP_HOOKS_ENABLED=true
+      - ELASTIC_OTEL_ENABLED=true
+      - OTEL_LOG_LEVEL=debug
     networks:
       - cns-network
     depends_on:
@@ -104,6 +110,14 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - QUEUE_CONNECTION=redis
+      # EDOT PHP OpenTelemetry Configuration
+      - OTEL_PHP_AUTOLOAD_ENABLED=true
+      - OTEL_SERVICE_NAME=cns-apps-queue
+      - OTEL_SERVICE_VERSION=1.0.0
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_RESOURCE_ATTRIBUTES=deployment.environment=local,service.namespace=cns
     networks:
       - cns-network
     depends_on:
@@ -135,6 +149,14 @@ services:
       - MONGODB_DATABASE=cns_apps
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # EDOT PHP OpenTelemetry Configuration
+      - OTEL_PHP_AUTOLOAD_ENABLED=true
+      - OTEL_SERVICE_NAME=cns-apps-scheduler
+      - OTEL_SERVICE_VERSION=1.0.0
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_RESOURCE_ATTRIBUTES=deployment.environment=local,service.namespace=cns
     networks:
       - cns-network
     depends_on:

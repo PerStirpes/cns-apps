@@ -1,0 +1,8 @@
+{
+  "size": 1,
+  "query": {
+    "range": { "@timestamp": { "gte": "now-24h" } }
+  },
+  "_source": true,
+  "sort": [ { "@timestamp": "desc" } ]
+}

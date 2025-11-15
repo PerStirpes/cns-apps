@@ -1,0 +1,124 @@
+# Multi-stage Dockerfile for Laravel 11 + PHP-FPM + EDOT PHP
+# Optimized for PHP 8.3 on ARM64 (Apple Silicon)
+
+# Build stage
+FROM php:8.3-fpm-alpine AS builder
+
+# Install system dependencies and PHP extensions
+RUN apk add --no-cache \
+    postgresql-dev \
+    libpq \
+    libzip-dev \
+    zip \
+    unzip \
+    git \
+    curl \
+    oniguruma-dev \
+    autoconf \
+    g++ \
+    make \
+    linux-headers \
+    openssl-dev \
+    pcre-dev \
+    brotli-dev \
+    icu-dev \
+    && docker-php-ext-install \
+    pdo \
+    pdo_pgsql \
+    pgsql \
+    zip \
+    mbstring \
+    pcntl \
+    bcmath \
+    sockets \
+    intl \
+    opcache
+
+# Install Redis extension
+RUN pecl install redis \
+    && docker-php-ext-enable redis
+
+# Install MongoDB extension
+RUN pecl install mongodb \
+    && docker-php-ext-enable mongodb
+
+# Install Elastic Distribution of OpenTelemetry (EDOT) PHP
+ARG EDOT_PHP_VERSION=1.2.0
+RUN curl -L -o /tmp/elastic-otel-php.apk \
+    "https://github.com/elastic/elastic-otel-php/releases/download/v${EDOT_PHP_VERSION}/elastic-otel-php_${EDOT_PHP_VERSION}_aarch64.apk" \
+    && apk add --allow-untrusted /tmp/elastic-otel-php.apk \
+    && rm /tmp/elastic-otel-php.apk
+
+# Install Composer
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# Set working directory
+WORKDIR /var/www/html
+
+# Copy composer files
+COPY composer.json composer.lock ./
+
+# Install dependencies (skip autoloader generation for now)
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist
+
+# Production stage
+FROM php:8.3-fpm-alpine
+
+# Install runtime dependencies only
+RUN apk add --no-cache \
+    postgresql-libs \
+    libzip \
+    oniguruma \
+    brotli-libs \
+    icu-libs \
+    fcgi
+
+# Copy PHP extensions from builder
+COPY --from=builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
+COPY --from=builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
+
+# Copy Composer from builder
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# Set working directory
+WORKDIR /var/www/html
+
+# Copy vendor from builder
+COPY --from=builder /var/www/html/vendor ./vendor
+
+# Copy application files
+COPY . .
+
+# Set permissions
+RUN chown -R www-data:www-data /var/www/html \
+    && chmod -R 755 /var/www/html/storage \
+    && chmod -R 755 /var/www/html/bootstrap/cache
+
+# Generate optimized autoloader
+RUN composer dump-autoload --optimize --no-dev
+
+# Configure PHP-FPM
+RUN echo "[www]" > /usr/local/etc/php-fpm.d/zz-docker.conf && \
+    echo "pm = dynamic" >> /usr/local/etc/php-fpm.d/zz-docker.conf && \
+    echo "pm.max_children = 20" >> /usr/local/etc/php-fpm.d/zz-docker.conf && \
+    echo "pm.start_servers = 2" >> /usr/local/etc/php-fpm.d/zz-docker.conf && \
+    echo "pm.min_spare_servers = 1" >> /usr/local/etc/php-fpm.d/zz-docker.conf && \
+    echo "pm.max_spare_servers = 3" >> /usr/local/etc/php-fpm.d/zz-docker.conf && \
+    echo "clear_env = no" >> /usr/local/etc/php-fpm.d/zz-docker.conf
+
+# Configure OPcache for better performance
+RUN echo "opcache.enable=1" >> /usr/local/etc/php/conf.d/opcache.ini && \
+    echo "opcache.memory_consumption=128" >> /usr/local/etc/php/conf.d/opcache.ini && \
+    echo "opcache.interned_strings_buffer=8" >> /usr/local/etc/php/conf.d/opcache.ini && \
+    echo "opcache.max_accelerated_files=10000" >> /usr/local/etc/php/conf.d/opcache.ini && \
+    echo "opcache.validate_timestamps=0" >> /usr/local/etc/php/conf.d/opcache.ini
+
+# Expose PHP-FPM port
+EXPOSE 9000
+
+# Health check using PHP-FPM status page
+HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
+    CMD SCRIPT_NAME=/ping SCRIPT_FILENAME=/ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 || exit 1
+
+# Start PHP-FPM
+CMD ["php-fpm"]

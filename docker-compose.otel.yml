@@ -14,6 +14,12 @@ services:
       - ELASTIC_AGENT_OTEL=${ELASTIC_AGENT_OTEL:-true}
       - ELASTIC_ENDPOINT=${ELASTIC_ENDPOINT}
       - ELASTIC_API_KEY=${ELASTIC_API_KEY}
+      # Database credentials for receivers
+      - POSTGRES_USER=${DB_USERNAME:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
+      - MONGO_USER=${MONGO_USERNAME:-}
+      - MONGO_PASSWORD=${MONGO_PASSWORD:-}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     networks:
       - cns-network
     mem_limit: 1536m

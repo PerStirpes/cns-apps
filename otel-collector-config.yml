@@ -24,6 +24,27 @@ receivers:
       container.blockio.io_service_bytes_recursive:
         enabled: true
 
+  # PostgreSQL metrics receiver
+  postgresql:
+    endpoint: host.docker.internal:5432
+    transport: tcp
+    username: postgres
+    password: postgres
+    databases:
+      - cns_apps
+    collection_interval: 30s
+    tls:
+      insecure: true
+
+  # Note: MongoDB receiver not available in elastic-agent image
+  # For MongoDB metrics, use Elastic Agent with MongoDB integration instead
+  # Or switch to otel/opentelemetry-collector-contrib image
+
+  # Redis metrics receiver (no authentication)
+  redis:
+    endpoint: cns-apps-redis-fpm:6379
+    collection_interval: 30s
+
 connectors:
   elasticapm: {} # Elastic APM Connector
 
@@ -68,8 +89,8 @@ exporters:
 service:
   pipelines:
     metrics:
-      receivers: [otlp, docker_stats]
-      processors: [resourcedetection, transform, batch/metrics]
+      receivers: [otlp, docker_stats, postgresql, redis]
+      processors: [resourcedetection, batch/metrics]
       exporters: [debug, elasticsearch/otel]
     logs:
       receivers: [otlp]
