@@ -102,7 +102,10 @@
             </div>
         </div>
 
-        <!-- Quick Actions -->
+        <!-- Data Toolbox Actions -->
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">
+            <i class="fas fa-wrench text-blue-600"></i> Data Toolbox
+        </h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
             <a href="/admin/data-toolbox-jobs" class="block bg-white rounded-lg shadow hover:shadow-lg transition p-6 border-t-4 border-blue-500">
                 <div class="flex items-center mb-4">
@@ -132,6 +135,78 @@
                     <h3 class="text-xl font-bold text-gray-900">REST API</h3>
                 </div>
                 <p class="text-gray-600">Access jobs and inventory data via RESTful API endpoints.</p>
+            </a>
+        </div>
+
+        <!-- Network Management -->
+        <h2 class="text-2xl font-bold text-gray-900 mb-4 mt-8">
+            <i class="fas fa-globe text-blue-600"></i> Network Management (LAN/WAN)
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <a href="/admin/load-balancers" class="block bg-white rounded-lg shadow hover:shadow-lg transition p-6 border-t-4 border-blue-500">
+                <div class="flex items-center mb-4">
+                    <div class="bg-blue-100 rounded-full p-3 mr-4">
+                        <i class="fas fa-balance-scale text-blue-600 text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Load Balancers</h3>
+                </div>
+                <p class="text-gray-600">Manage F5, Citrix, and other load balancers. Configure virtual servers and health monitors.</p>
+            </a>
+
+            <a href="/admin/network-segments" class="block bg-white rounded-lg shadow hover:shadow-lg transition p-6 border-t-4 border-green-500">
+                <div class="flex items-center mb-4">
+                    <div class="bg-green-100 rounded-full p-3 mr-4">
+                        <i class="fas fa-layer-group text-green-600 text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Network Segments</h3>
+                </div>
+                <p class="text-gray-600">Manage VLANs, subnets, and network segments. Configure DHCP and IP addressing.</p>
+            </a>
+
+            <a href="/admin/wan-circuits" class="block bg-white rounded-lg shadow hover:shadow-lg transition p-6 border-t-4 border-purple-500">
+                <div class="flex items-center mb-4">
+                    <div class="bg-purple-100 rounded-full p-3 mr-4">
+                        <i class="fas fa-project-diagram text-purple-600 text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">WAN Circuits</h3>
+                </div>
+                <p class="text-gray-600">Track MPLS, Internet, and P2P circuits. Monitor costs, bandwidth, and contract renewals.</p>
+            </a>
+        </div>
+
+        <!-- Database & Reporting -->
+        <h2 class="text-2xl font-bold text-gray-900 mb-4 mt-8">
+            <i class="fas fa-database text-blue-600"></i> Database Tools & Reports
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <a href="/admin/reports" class="block bg-white rounded-lg shadow hover:shadow-lg transition p-6 border-t-4 border-orange-500">
+                <div class="flex items-center mb-4">
+                    <div class="bg-orange-100 rounded-full p-3 mr-4">
+                        <i class="fas fa-chart-bar text-orange-600 text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Reports</h3>
+                </div>
+                <p class="text-gray-600">Create custom reports for network devices, jobs, and more. Schedule automated reports.</p>
+            </a>
+
+            <a href="/admin/mongo-database-browser" class="block bg-white rounded-lg shadow hover:shadow-lg transition p-6 border-t-4 border-teal-500">
+                <div class="flex items-center mb-4">
+                    <div class="bg-teal-100 rounded-full p-3 mr-4">
+                        <i class="fas fa-folder-open text-teal-600 text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">MongoDB Browser</h3>
+                </div>
+                <p class="text-gray-600">Browse MongoDB collections and documents. Navigate through your NoSQL data.</p>
+            </a>
+
+            <a href="/admin/mongo-query-builder" class="block bg-white rounded-lg shadow hover:shadow-lg transition p-6 border-t-4 border-indigo-500">
+                <div class="flex items-center mb-4">
+                    <div class="bg-indigo-100 rounded-full p-3 mr-4">
+                        <i class="fas fa-terminal text-indigo-600 text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Query Builder</h3>
+                </div>
+                <p class="text-gray-600">Execute custom MongoDB queries with projection, sort, and filtering capabilities.</p>
             </a>
         </div>
 
