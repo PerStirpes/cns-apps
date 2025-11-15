@@ -1,0 +1,88 @@
+receivers:
+  # Receives data from other Collectors in Agent mode
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317 # Listen on all interfaces
+      http:
+        endpoint: 0.0.0.0:4318 # Listen on all interfaces
+
+  # Docker container metrics receiver
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 10s
+    timeout: 10s
+    metrics:
+      container.cpu.utilization:
+        enabled: true
+      container.memory.usage.total:
+        enabled: true
+      container.network.io.usage.rx_bytes:
+        enabled: true
+      container.network.io.usage.tx_bytes:
+        enabled: true
+      container.blockio.io_service_bytes_recursive:
+        enabled: true
+
+connectors:
+  elasticapm: {} # Elastic APM Connector
+
+processors:
+  batch:
+    send_batch_size: 1000
+    timeout: 1s
+    send_batch_max_size: 1500
+  batch/metrics:
+    send_batch_max_size: 0 # Explicitly set to 0 to avoid splitting metrics requests
+    timeout: 1s
+  elasticapm: {} # Elastic APM Processor
+
+  # Resource detection for Docker and system attributes
+  resourcedetection:
+    detectors: [docker, system, env]
+    timeout: 5s
+    override: false
+
+  # Transform processor to flatten container attributes
+  # transform:
+  #   metric_statements:
+  #     - context: datapoint
+  #       statements:
+  #         - set(attributes["container.id"], resource.attributes["container.id"])
+  #         - set(attributes["container.name"], resource.attributes["container.name"])
+  #         - set(attributes["container.image.name"], resource.attributes["container.image.name"])
+  #         - set(attributes["container.image.tag"], resource.attributes["container.image.tag"])
+  #         - set(attributes["container.runtime"], resource.attributes["container.runtime"])
+
+exporters:
+  debug: {}
+  elasticsearch/otel:
+    endpoints:
+      - ${ELASTIC_ENDPOINT} # Will be populated from environment variable
+    api_key: ${ELASTIC_API_KEY} # Will be populated from environment variable
+    tls:
+      insecure_skip_verify: true # Temporary: Skip TLS verification
+    mapping:
+      mode: otel
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp, docker_stats]
+      processors: [resourcedetection, transform, batch/metrics]
+      exporters: [debug, elasticsearch/otel]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, elasticapm, elasticsearch/otel]
+    traces:
+      receivers: [otlp]
+      processors: [batch, elasticapm]
+      exporters: [debug, elasticapm, elasticsearch/otel]
+    metrics/aggregated-otel-metrics:
+      receivers:
+        - elasticapm
+      processors: [] # No processors defined in the original for this pipeline
+      exporters:
+        - debug
+        - elasticsearch/otel

@@ -1,0 +1,27 @@
+services:
+  # EDOT Collector (Gateway Mode) - Using Elastic Agent
+  otel-collector:
+    image: ${COLLECTOR_CONTRIB_IMAGE:-elastic/elastic-agent:9.2.1}
+    container_name: edot-collector-gateway
+    ports:
+      - "4317:4317"  # OTLP gRPC
+      - "4318:4318"  # OTLP HTTP
+    volumes:
+      - ${HOST_FILESYSTEM:-/}:/hostfs:ro
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - ${OTEL_COLLECTOR_CONFIG}:/etc/otelcol-config.yml:ro
+    environment:
+      - ELASTIC_AGENT_OTEL=${ELASTIC_AGENT_OTEL:-true}
+      - ELASTIC_ENDPOINT=${ELASTIC_ENDPOINT}
+      - ELASTIC_API_KEY=${ELASTIC_API_KEY}
+    networks:
+      - cns-network
+    mem_limit: 1536m
+    restart: unless-stopped
+    user: root
+    command: ["otelcol", "--config", "/etc/otelcol-config.yml"]
+
+networks:
+  cns-network:
+    external: true
+    name: cns-apps_cns-network
