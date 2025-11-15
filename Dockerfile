@@ -45,6 +45,13 @@ RUN pecl install redis \
 RUN pecl install mongodb \
     && docker-php-ext-enable mongodb
 
+# Install Elastic Distribution of OpenTelemetry (EDOT) PHP
+ARG EDOT_PHP_VERSION=1.2.0
+RUN curl -L -o /tmp/elastic-otel-php.apk \
+    "https://github.com/elastic/elastic-otel-php/releases/download/v${EDOT_PHP_VERSION}/elastic-otel-php_${EDOT_PHP_VERSION}_aarch64.apk" \
+    && apk add --allow-untrusted /tmp/elastic-otel-php.apk \
+    && rm /tmp/elastic-otel-php.apk
+
 # Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
