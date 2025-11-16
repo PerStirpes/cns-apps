@@ -16,6 +16,24 @@ use Illuminate\Support\Facades\Cache;
 |
 */
 
+// OTEL Debug Endpoint
+Route::get('/otel-debug', function () {
+    return response()->json([
+        'extension_loaded' => extension_loaded('elastic_otel'),
+        'enabled' => ini_get('elastic_otel.enabled'),
+        'env_via_getenv' => [
+            'OTEL_SERVICE_NAME' => getenv('OTEL_SERVICE_NAME'),
+            'OTEL_EXPORTER_OTLP_ENDPOINT' => getenv('OTEL_EXPORTER_OTLP_ENDPOINT'),
+            'OTEL_EXPORTER_OTLP_INSECURE' => getenv('OTEL_EXPORTER_OTLP_INSECURE'),
+            'ELASTIC_OTEL_ENABLED' => getenv('ELASTIC_OTEL_ENABLED'),
+        ],
+        'env_via_global' => [
+            'OTEL_SERVICE_NAME' => $_ENV['OTEL_SERVICE_NAME'] ?? 'not set',
+            'OTEL_EXPORTER_OTLP_ENDPOINT' => $_ENV['OTEL_EXPORTER_OTLP_ENDPOINT'] ?? 'not set',
+        ],
+    ]);
+});
+
 // Health Check Endpoint
 Route::get('/health', function () {
     $health = [
