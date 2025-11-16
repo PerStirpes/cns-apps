@@ -24,6 +24,51 @@ receivers:
       container.blockio.io_service_bytes_recursive:
         enabled: true
 
+  # PostgreSQL metrics receiver
+  postgresql:
+    endpoint: host.docker.internal:5432
+    transport: tcp
+    username: postgres
+    password: postgres
+    databases:
+      - cns_apps
+    collection_interval: 10s
+    tls:
+      insecure: true
+      insecure_skip_verify: true
+
+  # Prometheus receiver for MongoDB exporter
+  prometheus/mongodb:
+    config:
+      scrape_configs:
+        - job_name: 'mongodb'
+          scrape_interval: 10s
+          static_configs:
+            - targets: ['mongodb-exporter:9216']
+              labels:
+                service: 'mongodb'
+                environment: 'development'
+
+  # MongoDB logs receiver (reading from Docker container logs)
+  filelog/mongodb:
+    include:
+      - /hostfs/var/lib/docker/containers/*/*-json.log
+    include_file_name: false
+    include_file_path: true
+    operators:
+      # Parse Docker JSON logs
+      - type: json_parser
+        timestamp:
+          parse_from: attributes.time
+          layout: '%Y-%m-%dT%H:%M:%S.%LZ'
+      # Extract log field
+      - type: move
+        from: attributes.log
+        to: body
+      # Filter for mongo container only
+      - type: filter
+        expr: 'body matches "mongod"'
+
 connectors:
   elasticapm: {} # Elastic APM Connector
 
@@ -68,11 +113,11 @@ exporters:
 service:
   pipelines:
     metrics:
-      receivers: [otlp, docker_stats]
-      processors: [resourcedetection, transform, batch/metrics]
+      receivers: [otlp, docker_stats, postgresql, prometheus/mongodb]
+      processors: [resourcedetection, batch/metrics]
       exporters: [debug, elasticsearch/otel]
     logs:
-      receivers: [otlp]
+      receivers: [otlp, filelog/mongodb]
       processors: [batch]
       exporters: [debug, elasticapm, elasticsearch/otel]
     traces:

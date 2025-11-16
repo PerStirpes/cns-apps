@@ -1,15 +1,71 @@
 services:
-  # EDOT Collector (Gateway Mode) - Using Elastic Agent
-  otel-collector:
+  # MongoDB Database
+  mongo:
+    image: mongo:7
+    container_name: mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - cns-network
+    restart: unless-stopped
+    command: ["mongod", "--bind_ip_all"]
+
+  # MongoDB Prometheus Exporter
+  mongodb-exporter:
+    image: percona/mongodb_exporter:0.40
+    container_name: mongodb-exporter
+    ports:
+      - "9216:9216"  # Prometheus metrics endpoint
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017
+    networks:
+      - cns-network
+    depends_on:
+      - mongo
+    restart: unless-stopped
+    command:
+      - '--mongodb.uri=mongodb://mongo:27017'
+      - '--collect-all'
+      - '--discovering-mode'
+
+  # EDOT Collector (Agent Mode) - Collects local infrastructure metrics and logs
+  otel-collector-agent:
+    image: ${COLLECTOR_CONTRIB_IMAGE:-elastic/elastic-agent:9.2.1}
+    container_name: edot-collector-agent
+    volumes:
+      - ${HOST_FILESYSTEM:-/}:/hostfs:ro
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - ./otel-collector-config-agent.yml:/etc/otelcol-config.yml:ro
+    environment:
+      - ELASTIC_AGENT_OTEL=${ELASTIC_AGENT_OTEL:-true}
+      - ELASTIC_ENDPOINT=${ELASTIC_ENDPOINT}
+      - ELASTIC_API_KEY=${ELASTIC_API_KEY}
+      - STORAGE_DIR=/var/lib/otelcol/file_storage
+    networks:
+      - cns-network
+    mem_limit: 1024m
+    restart: unless-stopped
+    user: root
+    command: ["otelcol", "--config", "/etc/otelcol-config.yml"]
+    depends_on:
+      - mongo
+      - mongodb-exporter
+      - otel-collector-gateway
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # EDOT Collector (Gateway Mode) - Receives from agents/SDKs and routes to Elastic
+  otel-collector-gateway:
     image: ${COLLECTOR_CONTRIB_IMAGE:-elastic/elastic-agent:9.2.1}
     container_name: edot-collector-gateway
     ports:
       - "4317:4317"  # OTLP gRPC
       - "4318:4318"  # OTLP HTTP
     volumes:
-      - ${HOST_FILESYSTEM:-/}:/hostfs:ro
+      - ./otel-collector-config-gateway.yml:/etc/otelcol-config.yml:ro
       - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
-      - ${OTEL_COLLECTOR_CONFIG}:/etc/otelcol-config.yml:ro
     environment:
       - ELASTIC_AGENT_OTEL=${ELASTIC_AGENT_OTEL:-true}
       - ELASTIC_ENDPOINT=${ELASTIC_ENDPOINT}
@@ -25,3 +81,7 @@ networks:
   cns-network:
     external: true
     name: cns-apps_cns-network
+
+volumes:
+  mongo_data:
+    driver: local

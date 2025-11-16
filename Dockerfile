@@ -45,6 +45,17 @@ RUN pecl install redis \
 RUN pecl install mongodb \
     && docker-php-ext-enable mongodb
 
+# Install EDOT PHP (Elastic Distribution for OpenTelemetry)
+# Download and install the APK package for ARM64 (Apple Silicon)
+RUN cd /tmp \
+    && curl -L -o elastic-otel-php.apk \
+       https://github.com/elastic/elastic-otel-php/releases/download/v1.2.0/elastic-otel-php_1.2.0_aarch64.apk \
+    && apk add --allow-untrusted elastic-otel-php.apk \
+    && rm elastic-otel-php.apk
+
+# Copy EDOT PHP configuration
+COPY elastic-otel.ini /usr/local/etc/php/conf.d/99-elastic-otel.ini
+
 # Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -71,6 +82,9 @@ RUN apk add --no-cache \
 # Copy PHP extensions from builder
 COPY --from=builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
+
+# Copy EDOT PHP installation from builder
+COPY --from=builder /opt/elastic /opt/elastic
 
 # Copy Composer from builder
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

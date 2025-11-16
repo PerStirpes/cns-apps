@@ -30,6 +30,18 @@ services:
       - CACHE_DRIVER=redis
       - QUEUE_CONNECTION=redis
       - SESSION_DRIVER=redis
+      # OpenTelemetry Configuration
+      - OTEL_SERVICE_NAME=cns-apps-web
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://edot-collector-gateway:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_EXPORTER_OTLP_INSECURE=true
+      - OTEL_PHP_AUTOLOAD_ENABLED=true
+      # EDOT PHP Configuration
+      - ELASTIC_OTEL_ENABLED=true
+      - ELASTIC_OTEL_LOG_LEVEL=INFO
+      # OpAMP Central Configuration
+      - ELASTIC_OTEL_OPAMP_ENDPOINT=${ELASTIC_ENDPOINT}/v1/opamp
+      - ELASTIC_OTEL_OPAMP_HEADERS=Authorization=ApiKey ${ELASTIC_API_KEY}
     networks:
       - cns-network
     depends_on:
@@ -56,6 +68,26 @@ services:
       - app
 
   # Redis (Cache, Queue, Session)
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: cns-apps-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=cns_apps
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - cns-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   redis:
     image: redis:7-alpine
     container_name: cns-apps-redis
@@ -96,6 +128,18 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - QUEUE_CONNECTION=redis
+      # OpenTelemetry Configuration
+      - OTEL_SERVICE_NAME=cns-apps-queue
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://edot-collector-gateway:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_EXPORTER_OTLP_INSECURE=true
+      - OTEL_PHP_AUTOLOAD_ENABLED=true
+      # EDOT PHP Configuration
+      - ELASTIC_OTEL_ENABLED=true
+      - ELASTIC_OTEL_LOG_LEVEL=INFO
+      # OpAMP Central Configuration
+      - ELASTIC_OTEL_OPAMP_ENDPOINT=${ELASTIC_ENDPOINT}/v1/opamp
+      - ELASTIC_OTEL_OPAMP_HEADERS=Authorization=ApiKey ${ELASTIC_API_KEY}
     networks:
       - cns-network
     depends_on:
@@ -127,6 +171,18 @@ services:
       - MONGODB_DATABASE=cns_apps
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # OpenTelemetry Configuration
+      - OTEL_SERVICE_NAME=cns-apps-scheduler
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://edot-collector-gateway:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_EXPORTER_OTLP_INSECURE=true
+      - OTEL_PHP_AUTOLOAD_ENABLED=true
+      # EDOT PHP Configuration
+      - ELASTIC_OTEL_ENABLED=true
+      - ELASTIC_OTEL_LOG_LEVEL=INFO
+      # OpAMP Central Configuration
+      - ELASTIC_OTEL_OPAMP_ENDPOINT=${ELASTIC_ENDPOINT}/v1/opamp
+      - ELASTIC_OTEL_OPAMP_HEADERS=Authorization=ApiKey ${ELASTIC_API_KEY}
     networks:
       - cns-network
     depends_on:
@@ -144,6 +200,8 @@ networks:
     driver: bridge
 
 volumes:
+  postgres_data:
+    driver: local
   redis_data:
     driver: local
   caddy_data:

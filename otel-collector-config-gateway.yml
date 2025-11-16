@@ -1,0 +1,87 @@
+# EDOT Collector - Gateway Mode Configuration
+# Receives data from Agent Collectors and SDKs, processes, and routes to Elastic
+
+receivers:
+  # Receives data from Agent Collectors and SDKs via OTLP
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317 # Listen on all interfaces for agents and SDKs
+      http:
+        endpoint: 0.0.0.0:4318 # Listen on all interfaces for agents and SDKs
+
+  # Docker container metrics (for dashboard compatibility)
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 10s
+    timeout: 10s
+    metrics:
+      container.cpu.utilization:
+        enabled: true
+      container.memory.usage.total:
+        enabled: true
+      container.network.io.usage.rx_bytes:
+        enabled: true
+      container.network.io.usage.tx_bytes:
+        enabled: true
+      container.blockio.io_service_bytes_recursive:
+        enabled: true
+
+connectors:
+  elasticapm: {} # Elastic APM Connector for trace correlation
+
+processors:
+  # Batch processor for efficient data transmission
+  batch:
+    send_batch_size: 1000
+    timeout: 1s
+    send_batch_max_size: 1500
+
+  # Batch processor for metrics (don't split metric requests)
+  batch/metrics:
+    send_batch_max_size: 0
+    timeout: 1s
+
+  # Elastic APM processor for trace processing
+  elasticapm: {}
+
+exporters:
+  # Debug exporter for troubleshooting
+  debug:
+    verbosity: detailed
+
+  # Export to Elastic Cloud
+  elasticsearch/otel:
+    endpoints:
+      - ${ELASTIC_ENDPOINT}
+    api_key: ${ELASTIC_API_KEY}
+    tls:
+      insecure_skip_verify: true
+    mapping:
+      mode: otel
+
+service:
+  pipelines:
+    # Metrics from agents and SDKs
+    metrics:
+      receivers: [otlp, docker_stats]
+      processors: [batch/metrics]
+      exporters: [debug, elasticsearch/otel]
+
+    # Aggregated APM metrics
+    metrics/aggregated:
+      receivers: [elasticapm]
+      processors: []
+      exporters: [debug, elasticsearch/otel]
+
+    # Logs from agents and SDKs
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, elasticapm, elasticsearch/otel]
+
+    # Traces from SDKs
+    traces:
+      receivers: [otlp]
+      processors: [batch, elasticapm]
+      exporters: [debug, elasticapm, elasticsearch/otel]
