@@ -3,40 +3,44 @@
 namespace App\Listeners;
 
 use Laravel\Octane\Events\WorkerStarting;
+use OpenTelemetry\Context\Context;
+use OpenTelemetry\Context\ContextStorage;
+use OpenTelemetry\Contrib\Context\Swoole\SwooleContextStorage;
 
 class SetupOpenTelemetryForWorker
 {
     /**
      * Handle the worker starting event.
-     * This ensures OTEL environment variables are available in each Swoole worker process.
+     * Initialize OpenTelemetry SDK in each worker process.
      */
     public function handle(WorkerStarting $event): void
     {
-        // Set OpenTelemetry environment variables for this worker process
-        $otelVars = [
-            'OTEL_SERVICE_NAME' => config('app.name', 'cns-apps') . '-web',
-            'OTEL_EXPORTER_OTLP_ENDPOINT' => env('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://edot-collector-gateway:4318'),
-            'OTEL_EXPORTER_OTLP_PROTOCOL' => env('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf'),
-            'OTEL_EXPORTER_OTLP_INSECURE' => env('OTEL_EXPORTER_OTLP_INSECURE', 'true'),
-            'OTEL_PHP_AUTOLOAD_ENABLED' => env('OTEL_PHP_AUTOLOAD_ENABLED', 'true'),
-            'ELASTIC_OTEL_ENABLED' => env('ELASTIC_OTEL_ENABLED', 'true'),
-            'ELASTIC_OTEL_LOG_LEVEL' => env('ELASTIC_OTEL_LOG_LEVEL', 'INFO'),
-            'ELASTIC_OTEL_OPAMP_ENDPOINT' => env('ELASTIC_OTEL_OPAMP_ENDPOINT'),
-            'ELASTIC_OTEL_OPAMP_HEADERS' => env('ELASTIC_OTEL_OPAMP_HEADERS'),
-        ];
+        try {
+            // CRITICAL: Set Swoole context storage to prevent context leakage
+            Context::setStorage(new SwooleContextStorage(new ContextStorage()));
 
-        foreach ($otelVars as $key => $value) {
-            if ($value !== null) {
-                putenv("{$key}={$value}");
-                $_ENV[$key] = $value;
-                $_SERVER[$key] = $value;
+            logger()->info('✅ Swoole context storage configured', [
+                'worker_id' => $event->workerId ?? 'unknown',
+                'process_id' => getmypid(),
+            ]);
+
+            // CRITICAL: Initialize SDK autoloader to configure global TracerProvider with OTLP exporter
+            // This reads env vars (OTEL_TRACES_EXPORTER, OTEL_EXPORTER_OTLP_ENDPOINT, etc.)
+            // and creates the global TracerProvider with proper exporters
+            if (class_exists(\OpenTelemetry\SDK\SdkAutoloader::class)) {
+                \OpenTelemetry\SDK\SdkAutoloader::autoload();
+
+                logger()->info('✅ SDK Autoloader initialized - TracerProvider configured', [
+                    'worker_id' => $event->workerId ?? 'unknown',
+                    'process_id' => getmypid(),
+                ]);
             }
+        } catch (\Throwable $e) {
+            logger()->error('❌ Failed to setup OpenTelemetry for worker', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'worker_id' => $event->workerId ?? 'unknown',
+            ]);
         }
-
-        // Log that we've set up OTEL for this worker
-        logger()->info('OpenTelemetry configured for Octane worker', [
-            'worker_id' => $event->workerId ?? 'unknown',
-            'otel_endpoint' => $otelVars['OTEL_EXPORTER_OTLP_ENDPOINT'],
-        ]);
     }
 }

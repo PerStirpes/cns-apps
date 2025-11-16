@@ -110,6 +110,16 @@ exporters:
     mapping:
       mode: otel
 
+  # APM-mode exporter for Elastic APM UI compatibility
+  elasticsearch/apm:
+    endpoints:
+      - ${ELASTIC_ENDPOINT}
+    api_key: ${ELASTIC_API_KEY}
+    tls:
+      insecure_skip_verify: true
+    mapping:
+      mode: ecs  # ECS mode writes to traces-apm index in APM format
+
 service:
   pipelines:
     metrics:
@@ -122,8 +132,8 @@ service:
       exporters: [debug, elasticapm, elasticsearch/otel]
     traces:
       receivers: [otlp]
-      processors: [batch, elasticapm]
-      exporters: [debug, elasticapm, elasticsearch/otel]
+      processors: [batch]  # No elasticapm processor - it's for Elastic APM agent format, not OTel
+      exporters: [debug, elasticapm, elasticsearch/otel, elasticsearch/apm]  # Export to both OTel and APM indices
     metrics/aggregated-otel-metrics:
       receivers:
         - elasticapm

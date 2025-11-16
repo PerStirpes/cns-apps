@@ -36,12 +36,23 @@ services:
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_EXPORTER_OTLP_INSECURE=true
       - OTEL_PHP_AUTOLOAD_ENABLED=true
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_TRACES_SAMPLER=always_on
+      - OTEL_PHP_TRACE_CLI_ENABLED=true
+      - OTEL_LOG_LEVEL=debug
       # EDOT PHP Configuration
       - ELASTIC_OTEL_ENABLED=true
       - ELASTIC_OTEL_LOG_LEVEL=INFO
-      # OpAMP Central Configuration
-      - ELASTIC_OTEL_OPAMP_ENDPOINT=${ELASTIC_ENDPOINT}/v1/opamp
-      - ELASTIC_OTEL_OPAMP_HEADERS=Authorization=ApiKey ${ELASTIC_API_KEY}
+      - ELASTIC_OTEL_TRACES_ENABLED=true
+      - ELASTIC_OTEL_METRICS_ENABLED=true
+      - ELASTIC_OTEL_LOGS_ENABLED=true
+      - ELASTIC_OTEL_OTLP_ENDPOINT=http://edot-collector-gateway:4318
+      - ELASTIC_OTEL_OTLP_PROTOCOL=http/protobuf
+      # OpAMP Central Configuration (Disabled for testing)
+      # - ELASTIC_OTEL_OPAMP_ENDPOINT=${ELASTIC_ENDPOINT}/v1/opamp
+      # - ELASTIC_OTEL_OPAMP_HEADERS=Authorization=ApiKey ${ELASTIC_API_KEY}
     networks:
       - cns-network
     depends_on:

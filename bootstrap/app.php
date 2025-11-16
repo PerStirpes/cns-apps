@@ -12,7 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Manual middleware needed for Octane (EDOT auto-instrumentation alone doesn't work)
+        // Modified to work WITH EDOT by not breaking context chain
+        $middleware->append(\App\Http\Middleware\OpenTelemetryTracing::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

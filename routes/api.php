@@ -34,6 +34,200 @@ Route::get('/otel-debug', function () {
     ]);
 });
 
+// OTEL Tracer Test Endpoint - Tests if manual tracing works
+Route::get('/otel-tracer-test', function () {
+    $results = [
+        'test_timestamp' => now()->toIso8601String(),
+        'test_id' => uniqid('test-', true),
+        'errors' => [],
+    ];
+
+    try {
+        // Test 1: Check if OpenTelemetry API classes exist
+        $results['classes_exist'] = [
+            'Globals' => class_exists('OpenTelemetry\API\Globals'),
+            'SpanKind' => class_exists('OpenTelemetry\API\Trace\SpanKind'),
+            'StatusCode' => class_exists('OpenTelemetry\API\Trace\StatusCode'),
+            'TraceAttributes' => class_exists('OpenTelemetry\SemConv\TraceAttributes'),
+        ];
+
+        // Test 2: Try to get the TracerProvider
+        $tracerProvider = \OpenTelemetry\API\Globals::tracerProvider();
+        $results['tracer_provider'] = [
+            'obtained' => true,
+            'class' => get_class($tracerProvider),
+        ];
+
+        // Test 3: Try to get a Tracer instance
+        $tracer = $tracerProvider->getTracer(
+            'manual-test-tracer',
+            '1.0.0',
+            'https://opentelemetry.io/schemas/1.30.0'
+        );
+        $results['tracer'] = [
+            'obtained' => true,
+            'class' => get_class($tracer),
+        ];
+
+        // Test 4: Try to create and start a span
+        $spanBuilder = $tracer->spanBuilder('manual-test-span');
+        $results['span_builder'] = [
+            'created' => true,
+            'class' => get_class($spanBuilder),
+        ];
+
+        // Create the span with attributes
+        $span = $spanBuilder
+            ->setSpanKind(\OpenTelemetry\API\Trace\SpanKind::KIND_SERVER)
+            ->setAttribute('test.type', 'manual_instrumentation_test')
+            ->setAttribute('test.id', $results['test_id'])
+            ->setAttribute('test.endpoint', '/api/otel-tracer-test')
+            ->setAttribute('test.timestamp', $results['test_timestamp'])
+            ->setAttribute('http.method', 'GET')
+            ->setAttribute('http.route', '/api/otel-tracer-test')
+            ->startSpan();
+
+        $results['span'] = [
+            'created' => true,
+            'class' => get_class($span),
+        ];
+
+        // Activate the span context
+        $scope = $span->activate();
+        $results['scope'] = [
+            'activated' => true,
+        ];
+
+        // Simulate some work
+        usleep(50000); // 50ms
+
+        // Add more attributes during execution
+        $span->setAttribute('test.work_completed', true);
+        $span->setAttribute('test.execution_time_ms', 50);
+
+        // Add an event to the span
+        $span->addEvent('test_event', [
+            'event.name' => 'Manual trace test event',
+            'event.timestamp' => microtime(true),
+        ]);
+
+        // Successfully complete the span
+        $span->setStatus(\OpenTelemetry\API\Trace\StatusCode::STATUS_OK);
+        $span->end();
+        $scope->detach();
+
+        $results['span_completed'] = true;
+
+        // CRITICAL: Force export of traces in Swoole/Octane
+        // The SDK registers shutdown handlers, but in long-running processes they never trigger
+        // We need to manually force flush the spans
+        try {
+            // Try to force flush the tracer provider
+            if (method_exists($tracerProvider, 'forceFlush')) {
+                $flushed = $tracerProvider->forceFlush();
+                $results['force_flush'] = [
+                    'attempted' => true,
+                    'result' => $flushed,
+                ];
+            } else {
+                $results['force_flush'] = [
+                    'attempted' => false,
+                    'reason' => 'forceFlush method not available',
+                ];
+            }
+        } catch (\Throwable $e) {
+            $results['force_flush'] = [
+                'attempted' => true,
+                'error' => $e->getMessage(),
+            ];
+        }
+
+        $results['success'] = true;
+        $results['message'] = 'Manual tracing test completed successfully. Check Elastic APM for a span with test.id: ' . $results['test_id'];
+
+    } catch (\Throwable $e) {
+        $results['success'] = false;
+        $results['error'] = [
+            'message' => $e->getMessage(),
+            'class' => get_class($e),
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+            'trace' => explode("\n", $e->getTraceAsString()),
+        ];
+    }
+
+    return response()->json($results, $results['success'] ? 200 : 500);
+});
+
+// Test Auto-Instrumentation Status
+Route::get('/otel-auto-test', function () {
+    $results = [
+        'test_id' => uniqid('auto-test-', true),
+        'timestamp' => now()->toIso8601String(),
+    ];
+
+    try {
+        // Check if auto-instrumentation classes are loaded
+        $results['auto_instrumentation'] = [
+            'laravel_instrumentation_exists' => class_exists('OpenTelemetry\Contrib\Instrumentation\Laravel\LaravelInstrumentation'),
+            'hooks_exist' => function_exists('OpenTelemetry\Instrumentation\hook'),
+        ];
+
+        // Get the tracer provider
+        $tracerProvider = \OpenTelemetry\API\Globals::tracerProvider();
+        $results['tracer_provider_class'] = get_class($tracerProvider);
+
+        // Check if it has registered span processors
+        if (method_exists($tracerProvider, 'getSpanProcessors')) {
+            $results['has_span_processors_method'] = true;
+        }
+
+        // Try to flush and see if there are any spans to export
+        $flushResult = $tracerProvider->forceFlush();
+        $results['force_flush'] = [
+            'available' => true,
+            'result' => $flushResult,
+        ];
+
+        // Do some operations that SHOULD be auto-instrumented
+        // Database query
+        try {
+            \Illuminate\Support\Facades\DB::connection('pgsql')->select('SELECT 1 as test');
+            $results['test_operations']['database_query'] = 'executed';
+        } catch (\Exception $e) {
+            $results['test_operations']['database_query'] = 'error: ' . $e->getMessage();
+        }
+
+        // Cache operation
+        try {
+            \Illuminate\Support\Facades\Cache::put('otel_test_key', 'test_value', 60);
+            $results['test_operations']['cache_put'] = 'executed';
+        } catch (\Exception $e) {
+            $results['test_operations']['cache_put'] = 'error: ' . $e->getMessage();
+        }
+
+        // Force flush after operations
+        $flushResult2 = $tracerProvider->forceFlush();
+        $results['force_flush_after_operations'] = [
+            'result' => $flushResult2,
+        ];
+
+        $results['success'] = true;
+        $results['message'] = 'Auto-instrumentation test completed. Check collector logs for traces.';
+
+    } catch (\Throwable $e) {
+        $results['success'] = false;
+        $results['error'] = [
+            'message' => $e->getMessage(),
+            'class' => get_class($e),
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+        ];
+    }
+
+    return response()->json($results);
+});
+
 // Health Check Endpoint
 Route::get('/health', function () {
     $health = [
@@ -311,4 +505,100 @@ Route::get('/inventory/stats', function () {
 
     // Cache for 5 minutes
     return response()->json($stats)->header('Cache-Control', 'public, max-age=300');
+});
+
+// Direct exporter test - bypasses TracerProvider entirely
+Route::get('/direct-export-test', function () {
+    logger()->info('=== DIRECT EXPORT TEST STARTING ===');
+    
+    try {
+        // Create exporter directly
+        $endpoint = env('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://edot-collector-gateway:4318');
+        $tracesEndpoint = rtrim($endpoint, '/') . '/v1/traces';
+        
+        $debugLog = fopen('php://stderr', 'w');
+        $httpClient = new Http\Adapter\Guzzle7\Client(new GuzzleHttp\Client([
+            'timeout' => 30,
+            'connect_timeout' => 10,
+            'http_errors' => false,
+            'debug' => $debugLog,
+            'on_stats' => function ($stats) {
+                logger()->info('!!! HTTP REQUEST MADE !!!', [
+                    'url' => (string) $stats->getEffectiveUri(),
+                    'status' => $stats->hasResponse() ? $stats->getResponse()->getStatusCode() : 'no_response',
+                ]);
+            },
+        ]));
+        
+        $httpFactory = new GuzzleHttp\Psr7\HttpFactory();
+        $transport = new OpenTelemetry\SDK\Common\Export\Http\PsrTransport(
+            $httpClient,
+            $httpFactory,
+            $httpFactory,
+            $tracesEndpoint,
+            'application/x-protobuf',
+            [],
+            [],
+            100,
+            3
+        );
+        
+        $exporter = new OpenTelemetry\Contrib\Otlp\SpanExporter($transport);
+        
+        logger()->info('Created exporter', ['endpoint' => $tracesEndpoint]);
+        
+        // Create a minimal span data
+        $span = OpenTelemetry\API\Globals::tracerProvider()
+            ->getTracer('test')
+            ->spanBuilder('direct-test-span')
+            ->startSpan();
+        
+        logger()->info('Created span', ['span_class' => get_class($span)]);
+        
+        $span->end();
+        
+        logger()->info('Span ended');
+        
+        // If it's a real span (not Noop), try to export it
+        if ($span instanceof OpenTelemetry\SDK\Trace\Span) {
+            // Get the span data using reflection
+            $reflection = new ReflectionClass($span);
+            $method = $reflection->getMethod('toSpanData');
+            $method->setAccessible(true);
+            $spanData = $method->invoke($span);
+            
+            logger()->info('Got span data', ['span_data_class' => get_class($spanData)]);
+            
+            // Call export directly
+            $result = $exporter->export([$spanData]);
+            
+            logger()->info('Export called', [
+                'result' => $result,
+                'result_class' => get_class($result),
+            ]);
+            
+            return response()->json([
+                'success' => true,
+                'export_result' => (string) $result,
+                'message' => 'Check logs for HTTP request',
+            ]);
+        } else {
+            return response()->json([
+                'success' => false,
+                'error' => 'Got Noop span',
+                'span_class' => get_class($span),
+            ]);
+        }
+        
+    } catch (\Throwable $e) {
+        logger()->error('Direct export test failed', [
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString(),
+        ]);
+        
+        return response()->json([
+            'success' => false,
+            'error' => $e->getMessage(),
+        ], 500);
+    }
 });
